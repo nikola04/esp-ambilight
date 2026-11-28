@@ -1,1 +1,11 @@
-build/
+# ESP-IDF
+/build/
+/sdkconfig.old
+/managed_components/
+
+# Local development
+.cache/
+.vscode/
+
+# macOS
+.DS_Store
