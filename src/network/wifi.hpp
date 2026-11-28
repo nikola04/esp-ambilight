@@ -10,4 +10,6 @@ bool wifi_wait_connected(uint32_t timeout_ms);
 esp_err_t start_discovery(std::string_view hostname, uint16_t udp_port);
 int wifi_last_disconnect_reason();
 
+int8_t wifi_rssi();
+
 } // namespace network

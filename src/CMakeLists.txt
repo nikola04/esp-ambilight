@@ -5,6 +5,8 @@ idf_component_register(
         "drivers/led_strip_driver.cpp"
         "drivers/ina219.cpp"
         "lighting/lighting_manager.cpp"
+        "power/monitor.cpp"
+        "services/status_reporter.cpp"
         "network/wifi.cpp"
         "network/udp_server.cpp"
         "protocol/protocol.cpp"

@@ -82,4 +82,9 @@ esp_err_t start_discovery(std::string_view hostname, uint16_t udp_port) {
     return mdns_service_add(nullptr, "_ambilight", "_udp", udp_port, nullptr, 0);
 }
 
+int8_t wifi_rssi() {
+    wifi_ap_record_t ap{};
+    return esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+}
+
 } // namespace network

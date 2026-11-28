@@ -4,6 +4,8 @@
 #include "esp_log.h"
 #include "freertos/task.h"
 #include "network/wifi.hpp"
+#include <algorithm>
+#include <cmath>
 
 namespace {
 constexpr const char* kTAG{"app"};
@@ -13,9 +15,18 @@ lighting::LightingState initial_state() {
     state.brightness = config::kDEFAULT_BRIGHTNESS;
     return state;
 }
+
+template <typename T> T saturate(float value) {
+    constexpr float lo = static_cast<float>(std::numeric_limits<T>::min());
+    constexpr float hi = static_cast<float>(std::numeric_limits<T>::max());
+    return static_cast<T>(std::lround(std::clamp(value, lo, hi)));
+}
 } // namespace
 
-App::App() : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), udp_(config::kUDP_PORT) {
+App::App()
+    : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), udp_(config::kUDP_PORT),
+      power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
+      reporter_(udp_, [this] { return collect_status(); }) {
 }
 
 esp_err_t App::start() {
@@ -23,12 +34,16 @@ esp_err_t App::start() {
         ESP_LOGE(kTAG, "Lighting start failed: %s", esp_err_to_name(err));
         return err;
     }
+    if (power_.start() != ESP_OK)
+        ESP_LOGW(kTAG, "INA219 unavailable, status will report no power data");
+
+    // blue -> connecting
     lighting_.set_static_color({0, 0, 255});
 
     network::wifi_start(CONFIG_AMBILIGHT_WIFI_SSID, CONFIG_AMBILIGHT_WIFI_PASSWORD, CONFIG_AMBILIGHT_HOSTNAME);
     if (!network::wifi_wait_connected(30000)) {
         ESP_LOGE(kTAG, "Wi-Fi timeout");
-        lighting_.set_static_color({255, 0, 0});
+        lighting_.set_static_color({255, 0, 0}); // red -> failed to connect
         return ESP_ERR_TIMEOUT;
     }
 
@@ -40,10 +55,12 @@ esp_err_t App::start() {
         return err;
     }
 
+    // green -> connected
     lighting_.set_static_color({0, 255, 0});
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    vTaskDelay(pdMS_TO_TICKS(1500));
     lighting_.set_static_color({0, 0, 0});
-    return ESP_OK;
+
+    return reporter_.start();
 }
 
 void App::handle_command(const protocol::Command& command) {
@@ -62,4 +79,35 @@ void App::handle_command(const protocol::Command& command) {
         lighting_.set_static_color({command.r, command.g, command.b});
         break;
     }
+}
+
+protocol::Status App::collect_status() {
+    protocol::Status status;
+
+    const lighting::LightingState state = lighting_.state();
+    status.on = state.on;
+    status.mode = state.mode == lighting::Mode::Stream ? protocol::Mode::Stream : protocol::Mode::Static;
+    status.brightness = state.brightness;
+
+    const power::PowerSample sample = power_.latest();
+    status.powerValid = sample.valid;
+    if (sample.valid) {
+        status.voltageMilliVolts = saturate<uint16_t>(sample.volts * 1000.0f);
+        status.currentMilliAmps = saturate<int16_t>(sample.milliamps);
+        status.powerMilliWatts = saturate<uint16_t>(sample.watts * 1000.0f);
+    }
+
+    const network::UdpStats stats = udp_.stats();
+    const TickType_t now = xTaskGetTickCount();
+    const uint32_t elapsed_ms = (now - last_sample_tick_) * portTICK_PERIOD_MS;
+    if (elapsed_ms > 0) {
+        status.fpsTenths = saturate<uint16_t>((stats.frames - last_frames_) * 10000.0f / elapsed_ms);
+    }
+    last_frames_ = stats.frames;
+    last_sample_tick_ = now;
+
+    status.lostFrames = stats.lost;
+    status.freeHeap = esp_get_free_heap_size();
+    status.rssi = network::wifi_rssi();
+    return status;
 }

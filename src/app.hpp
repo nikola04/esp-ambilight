@@ -3,7 +3,9 @@
 #include "esp_err.h"
 #include "lighting/lighting_manager.hpp"
 #include "network/udp_server.hpp"
+#include "power/monitor.hpp"
 #include "protocol/protocol.hpp"
+#include "services/status_reporter.hpp"
 
 static_assert(lighting::kMAX_FRAME_LEDS == protocol::kMAX_LEDS);
 
@@ -15,7 +17,13 @@ public:
 
 private:
     void handle_command(const protocol::Command& command);
+    protocol::Status collect_status();
 
     lighting::LightingManager lighting_;
     network::UdpServer udp_;
+    power::PowerMonitor power_;
+    services::StatusReporter reporter_;
+
+    uint32_t last_frames_{0};
+    TickType_t last_sample_tick_{0};
 };
