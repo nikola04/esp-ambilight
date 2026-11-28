@@ -3,11 +3,12 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include <cstdint>
+#include <string_view>
 
 namespace drivers {
 
 namespace {
-constexpr const char* kTAG{"ina219"};
+constexpr std::string_view kTAG{"ina219"};
 constexpr uint8_t kREG_CONFIG{0x00};
 constexpr uint8_t kREG_SHUNT{0x01};
 constexpr uint8_t kREG_BUS{0x02};
@@ -37,7 +38,7 @@ esp_err_t Ina219::init() {
     bus_cfg.flags.enable_internal_pullup = true;
 
     if (esp_err_t err{i2c_new_master_bus(&bus_cfg, &bus_)}; err != ESP_OK) {
-        ESP_LOGE(kTAG, "I2C bus init failed: %s", esp_err_to_name(err));
+        ESP_LOGE(kTAG.data(), "I2C bus init failed: %s", esp_err_to_name(err));
         return err;
     }
 
@@ -47,12 +48,12 @@ esp_err_t Ina219::init() {
     dev_cfg.scl_speed_hz = 400000;
 
     if (esp_err_t err{i2c_master_bus_add_device(bus_, &dev_cfg, &dev_)}; err != ESP_OK) {
-        ESP_LOGE(kTAG, "Add device failed: %s", esp_err_to_name(err));
+        ESP_LOGE(kTAG.data(), "Add device failed: %s", esp_err_to_name(err));
         return err;
     }
 
     if (esp_err_t err{write_reg(kREG_CONFIG, kCONFIG_VALUE)}; err != ESP_OK) {
-        ESP_LOGE(kTAG, "No response at 0x%02X, check wiring: %s", address_, esp_err_to_name(err));
+        ESP_LOGE(kTAG.data(), "No response at 0x%02X, check wiring: %s", address_, esp_err_to_name(err));
         return err;
     }
 

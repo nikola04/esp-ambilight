@@ -6,13 +6,14 @@
 #include "soc/gpio_num.h"
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "esp_log.h"
 
 namespace drivers {
 
 namespace {
-constexpr const char* kTAG{"led_strip"};
+constexpr std::string_view kTAG{"led_strip"};
 constexpr uint32_t kRMT_RESOLUTION_HZ{10 * 1000 * 1000}; // 10MHz
 
 inline uint8_t scale(uint8_t value, uint8_t brightness) {
@@ -35,13 +36,13 @@ esp_err_t LedStrip::init() {
     strip_config.color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_RGB;
     strip_config.flags.invert_out = false;
 
-    led_strip_rmt_config_t rmt_config{};
-    rmt_config.clk_src = RMT_CLK_SRC_DEFAULT;
-    rmt_config.resolution_hz = kRMT_RESOLUTION_HZ;
-    rmt_config.flags.with_dma = false;
+    led_strip_spi_config_t spi_config = {};
+    spi_config.clk_src = SPI_CLK_SRC_DEFAULT;
+    spi_config.spi_bus = SPI2_HOST;
+    spi_config.flags.with_dma = true;
 
-    if (esp_err_t err{led_strip_new_rmt_device(&strip_config, &rmt_config, &handle_)}; err != ESP_OK) {
-        ESP_LOGE(kTAG, "RMT init failed: %s", esp_err_to_name(err));
+    if (esp_err_t err{led_strip_new_spi_device(&strip_config, &spi_config, &handle_)}; err != ESP_OK) {
+        ESP_LOGE(kTAG.data(), "RMT init failed: %s", esp_err_to_name(err));
         return err;
     }
 

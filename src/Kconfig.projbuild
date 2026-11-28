@@ -1,0 +1,11 @@
+menu "Ambilight"
+    config AMBILIGHT_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+    config AMBILIGHT_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+    config AMBILIGHT_HOSTNAME
+        string "Hostname (mDNS)"
+        default "ambilight"
+endmenu

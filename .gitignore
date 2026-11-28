@@ -9,3 +9,7 @@
 
 # macOS
 .DS_Store
+
+# Secrets
+sdkconfig
+sdkconfig.secrets
