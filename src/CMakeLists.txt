@@ -1,10 +1,13 @@
 idf_component_register(
     SRCS 
         "main.cpp"
+        "app.cpp"
         "drivers/led_strip_driver.cpp"
         "drivers/ina219.cpp"
+        "lighting/lighting_manager.cpp"
         "network/wifi.cpp"
-        "network/udp_receiver.cpp"
+        "network/udp_server.cpp"
+        "protocol/protocol.cpp"
     INCLUDE_DIRS "."
     REQUIRES 
         driver
