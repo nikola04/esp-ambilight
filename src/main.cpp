@@ -1,20 +1,39 @@
-#include "driver/gpio.h"
+#include "config.hpp"
+#include "drivers/ina219.hpp"
+#include "drivers/led_strip_driver.hpp"
+
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 namespace {
-constexpr gpio_num_t LED_PIN = GPIO_NUM_8;
+constexpr const char* TAG = "main";
 }
 
 extern "C" void app_main() {
-  gpio_reset_pin(LED_PIN);
-  gpio_set_direction(LED_PIN, GPIO_MODE_OUTPUT);
+    drivers::LedStrip strip(config::kLED_DATA_PIN, config::kLED_COUNT);
+    drivers::Ina219 ina(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS);
 
-  while (true) {
-    gpio_set_level(LED_PIN, 0); // LED ON
-    vTaskDelay(pdMS_TO_TICKS(500));
+    if (strip.init() != ESP_OK || ina.init() != ESP_OK) {
+        ESP_LOGE(TAG, "Init failed");
+        return;
+    }
 
-    gpio_set_level(LED_PIN, 1); // LED OFF
-    vTaskDelay(pdMS_TO_TICKS(500));
-  }
+    while (true) {
+        for (int brightness : {0, 32, 64, 128, 192}) {
+            strip.fill({0, 255, 0});
+            strip.set_brightness(static_cast<uint8_t>(brightness));
+            strip.show();
+            vTaskDelay(pdMS_TO_TICKS(600)); // čekanje da se usrednjavanje stabilizuje
+
+            drivers::PowerReading r{};
+            if (ina.read(r) == ESP_OK) {
+                ESP_LOGI(TAG, "brightness %3d: %5.2f V  %6.0f mA  %5.2f W", brightness, r.volts, r.milliamps, r.watts);
+            } else {
+                ESP_LOGE(TAG, "INA219 read failed");
+            }
+        }
+        strip.clear();
+        vTaskDelay(pdMS_TO_TICKS(3000));
+    }
 }
