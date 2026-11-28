@@ -35,7 +35,7 @@ int identify(hap_acc_t*) {
 } // namespace
 
 HomeKitBridge::HomeKitBridge(lighting::LightingManager& lighting) : lighting_(lighting) {
-    lighting_.set_change_callback([this] {
+    lighting_.add_change_listener([this] {
         if (task_ != nullptr) {
             xTaskNotifyGive(task_);
         }

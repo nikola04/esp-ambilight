@@ -38,12 +38,14 @@ esp_err_t App::start() {
         ESP_LOGW(kTAG, "INA219 unavailable, status will report no power data");
 
     // blue -> connecting
-    lighting_.set_static_color({0, 0, 255});
+    lighting_.set_notice({0, 0, 255});
 
     network::wifi_start(CONFIG_AMBILIGHT_WIFI_SSID, CONFIG_AMBILIGHT_WIFI_PASSWORD, CONFIG_AMBILIGHT_HOSTNAME);
     if (!network::wifi_wait_connected(30000)) {
         ESP_LOGE(kTAG, "Wi-Fi timeout");
-        lighting_.set_static_color({255, 0, 0}); // red -> failed to connect
+        lighting_.set_notice({255, 0, 0}); // red -> failed to connect
+        vTaskDelay(pdMS_TO_TICKS(3000));
+        lighting_.clear_notice();
         return ESP_ERR_TIMEOUT;
     }
 
@@ -52,10 +54,10 @@ esp_err_t App::start() {
     if (esp_err_t err = udp_.start(); err != ESP_OK)
         return err;
 
-    // green -> connected
-    lighting_.set_static_color({0, 255, 0});
+    // green -> ready
+    lighting_.set_notice({0, 255, 0});
     vTaskDelay(pdMS_TO_TICKS(1500));
-    lighting_.set_static_color({0, 0, 0});
+    lighting_.clear_notice();
 
     if (esp_err_t err{reporter_.start()}; err != ESP_OK)
         return err;

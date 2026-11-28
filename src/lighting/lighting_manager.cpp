@@ -15,6 +15,8 @@ namespace {
 constexpr std::string_view kTAG{"lighting"};
 constexpr int32_t kFADE_MAX{255};
 constexpr uint32_t kFADE_MS{300};
+constexpr size_t kNOTICE_LEDS{3};
+constexpr int32_t kNOTICE_MIN_BRIGHTNESS{32};
 constexpr uint32_t kSIGNAL_TIMEOUT_MS{2000};
 constexpr uint32_t kIDLE_WAKE_MS{20};
 constexpr size_t kREQUEST_QUEUE_LENGTH{8};
@@ -26,8 +28,8 @@ constexpr UBaseType_t kTASK_PRIORITY{5};
 LightingManager::LightingManager(gpio_num_t data_pin, size_t led_count, LightingState initial)
     : strip_(data_pin, led_count), state_(initial), published_(initial) {};
 
-void LightingManager::set_change_callback(ChangeCallback callback) {
-    on_change_ = std::move(callback);
+void LightingManager::add_change_listener(ChangeCallback callback) {
+    listeners_.push_back(std::move(callback));
 }
 
 esp_err_t LightingManager::start() {
@@ -49,17 +51,20 @@ esp_err_t LightingManager::start() {
 void LightingManager::set_power(bool on) {
     send({Request::Type::SetPower, static_cast<uint8_t>(on ? 1 : 0), {}});
 }
-
 void LightingManager::set_brightness(uint8_t brightness) {
     send({Request::Type::SetBrightness, brightness, {}});
 }
-
 void LightingManager::set_mode(Mode mode) {
     send({Request::Type::SetMode, static_cast<uint8_t>(mode), {}});
 }
-
 void LightingManager::set_static_color(drivers::RGB color) {
     send({Request::Type::SetStaticColor, 0, color});
+}
+void LightingManager::set_notice(drivers::RGB color) {
+    send({Request::Type::SetNotice, 0, color});
+}
+void LightingManager::clear_notice() {
+    send({Request::Type::ClearNotice, 0, {}});
 }
 
 void LightingManager::submit_frame(std::span<const uint8_t> rgb) {
@@ -100,14 +105,14 @@ void LightingManager::task_entry(void* arg) {
     static_cast<LightingManager*>(arg)->run();
 }
 
-void LightingManager::apply(const Request& request) {
+bool LightingManager::apply(const Request& request) {
     switch (request.type) {
     case Request::Type::SetPower:
         state_.on = request.value != 0;
-        break;
+        return true;
     case Request::Type::SetBrightness:
         state_.brightness = request.value;
-        break;
+        return true;
     case Request::Type::SetMode: {
         const Mode mode = request.value == static_cast<uint8_t>(Mode::Stream) ? Mode::Stream : Mode::Static;
         if (mode != state_.mode) {
@@ -117,12 +122,21 @@ void LightingManager::apply(const Request& request) {
                 xQueueReset(frames_);
             }
         }
-        break;
+        return true;
     }
     case Request::Type::SetStaticColor:
         state_.static_color = request.color;
-        break;
+        return true;
+    case Request::Type::SetNotice:
+        notice_color_ = request.color;
+        notice_active_ = true;
+        return false;
+    case Request::Type::ClearNotice:
+        notice_active_ = false;
+        fade_ = 0; // prava boja se pali iz tame, ne skače
+        return false;
     }
+    return false;
 }
 
 void LightingManager::publish() {
@@ -143,12 +157,12 @@ void LightingManager::run() {
         while (xQueueReceive(requests_, &request, 0) == pdTRUE) {
             apply(request);
             state_changed = true;
+            dirty = true;
         }
         if (state_changed) {
             publish();
-            if (on_change_)
-                on_change_();
-            dirty = true;
+            for (const auto& listener : listeners_)
+                listener();
         }
 
         if (state_.mode == Mode::Stream) {
@@ -168,13 +182,13 @@ void LightingManager::run() {
         }
         const Source wanted = streaming ? Source::Stream : Source::Static;
 
-        if (wanted != source_ && fade_ == 0) {
+        if (!notice_active_ && wanted != source_ && fade_ == 0) {
             source_ = wanted;
             dirty = true;
         }
         const bool switching = wanted != source_;
 
-        const int32_t target = (state_.on && !switching) ? kFADE_MAX : 0;
+        const int32_t target = (notice_active_ || (state_.on && !switching)) ? kFADE_MAX : 0;
         const int32_t step = static_cast<int32_t>(kFADE_MAX * ((now - last_tick) * portTICK_PERIOD_MS) / kFADE_MS);
         last_tick = now;
 
@@ -197,6 +211,17 @@ void LightingManager::run() {
 
 void LightingManager::render() {
     const size_t count = strip_.count();
+
+    if (notice_active_) {
+        strip_.fill({0, 0, 0});
+        for (size_t i = 0; i < std::min(kNOTICE_LEDS, count); ++i)
+            strip_.set_pixel(i, notice_color_);
+
+        strip_.set_brightness(
+            static_cast<uint8_t>(std::max<int32_t>(state_.brightness, kNOTICE_MIN_BRIGHTNESS) * fade_ / kFADE_MAX));
+        strip_.show();
+        return;
+    }
 
     if (source_ == Source::Stream) {
         const size_t available = has_frame_ ? std::min<size_t>(count, frame_.led_count) : 0;
