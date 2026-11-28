@@ -24,11 +24,14 @@ struct LightingState {
 
 class LightingManager {
 public:
+    using ChangeCallback = std::function<void()>;
+
     LightingManager(gpio_num_t data_pin, size_t led_count, LightingState initial = {});
 
     LightingManager(const LightingManager&) = delete;
     LightingManager& operator=(const LightingManager&) = delete;
 
+    void set_change_callback(ChangeCallback callback);
     esp_err_t start();
 
     void set_power(bool on);
@@ -40,6 +43,8 @@ public:
     LightingState state() const;
 
 private:
+    enum class Source : uint8_t { Static, Stream };
+
     struct Request {
         enum class Type : uint8_t { SetPower, SetBrightness, SetMode, SetStaticColor };
         Type type;
@@ -62,12 +67,15 @@ private:
 
     drivers::LedStrip strip_;
 
+    Source source_{Source::Static};
     LightingState state_;
     FrameItem frame_;
     bool has_frame_{false};
     bool signal_{true};
     TickType_t last_frame_tick_{0};
     int32_t fade_{0};
+
+    ChangeCallback on_change_;
 
     mutable std::mutex published_mutex_;
     LightingState published_;

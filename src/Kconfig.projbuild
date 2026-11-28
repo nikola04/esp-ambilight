@@ -8,4 +8,10 @@ menu "Ambilight"
     config AMBILIGHT_HOSTNAME
         string "Hostname (mDNS)"
         default "ambilight"
+    config AMBILIGHT_HOMEKIT_SETUP_CODE
+        string "HomeKit setup code (XXX-XX-XXX)"
+        default ""
+    config AMBILIGHT_HOMEKIT_SETUP_ID
+        string "HomeKit setup ID (4 alphanumeric characters)"
+        default "AMBL"
 endmenu

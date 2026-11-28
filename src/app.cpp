@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include "config/config.hpp"
+#include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/task.h"
 #include "network/wifi.hpp"
@@ -24,10 +25,9 @@ template <typename T> T saturate(float value) {
 } // namespace
 
 App::App()
-    : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), udp_(config::kUDP_PORT),
-      power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
-      reporter_(udp_, [this] { return collect_status(); }) {
-}
+    : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), homekit_(lighting_),
+      udp_(config::kUDP_PORT), power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
+      reporter_(udp_, [this] { return collect_status(); }) {};
 
 esp_err_t App::start() {
     if (esp_err_t err = lighting_.start(); err != ESP_OK) {
@@ -47,20 +47,25 @@ esp_err_t App::start() {
         return ESP_ERR_TIMEOUT;
     }
 
-    network::start_discovery(CONFIG_AMBILIGHT_HOSTNAME, config::kUDP_PORT);
-
     udp_.set_frame_handler([this](std::span<const uint8_t> rgb) { lighting_.submit_frame(rgb); });
     udp_.set_command_handler([this](const protocol::Command& command) { handle_command(command); });
-    if (esp_err_t err = udp_.start(); err != ESP_OK) {
+    if (esp_err_t err = udp_.start(); err != ESP_OK)
         return err;
-    }
 
     // green -> connected
     lighting_.set_static_color({0, 255, 0});
     vTaskDelay(pdMS_TO_TICKS(1500));
     lighting_.set_static_color({0, 0, 0});
 
-    return reporter_.start();
+    if (esp_err_t err{reporter_.start()}; err != ESP_OK)
+        return err;
+
+    if (esp_err_t err = homekit_.start(); err != ESP_OK)
+        ESP_LOGW(kTAG, "HomeKit unavailable: %s", esp_err_to_name(err));
+
+    network::start_discovery(CONFIG_AMBILIGHT_HOSTNAME, config::kUDP_PORT);
+
+    return ESP_OK;
 }
 
 void App::handle_command(const protocol::Command& command) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "esp_err.h"
+#include "homekit/homekit_bridge.hpp"
 #include "lighting/lighting_manager.hpp"
 #include "network/udp_server.hpp"
 #include "power/monitor.hpp"
@@ -20,6 +21,7 @@ private:
     protocol::Status collect_status();
 
     lighting::LightingManager lighting_;
+    homekit::HomeKitBridge homekit_;
     network::UdpServer udp_;
     power::PowerMonitor power_;
     services::StatusReporter reporter_;

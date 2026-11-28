@@ -26,6 +26,10 @@ constexpr UBaseType_t kTASK_PRIORITY{5};
 LightingManager::LightingManager(gpio_num_t data_pin, size_t led_count, LightingState initial)
     : strip_(data_pin, led_count), state_(initial), published_(initial) {};
 
+void LightingManager::set_change_callback(ChangeCallback callback) {
+    on_change_ = std::move(callback);
+}
+
 esp_err_t LightingManager::start() {
     if (esp_err_t err = strip_.init(); err != ESP_OK) {
         return err;
@@ -108,16 +112,15 @@ void LightingManager::apply(const Request& request) {
         const Mode mode = request.value == static_cast<uint8_t>(Mode::Stream) ? Mode::Stream : Mode::Static;
         if (mode != state_.mode) {
             state_.mode = mode;
-            has_frame_ = false; // drop old frames on new session
-            xQueueReset(frames_);
+            if (mode == Mode::Stream) {
+                has_frame_ = false; // drop old frames on new session
+                xQueueReset(frames_);
+            }
         }
         break;
     }
     case Request::Type::SetStaticColor:
         state_.static_color = request.color;
-        state_.mode = Mode::Static;
-        has_frame_ = false;
-        xQueueReset(frames_);
         break;
     }
 }
@@ -143,23 +146,35 @@ void LightingManager::run() {
         }
         if (state_changed) {
             publish();
+            if (on_change_)
+                on_change_();
             dirty = true;
         }
 
-        if (xQueueReceive(frames_, &frame_, 0) == pdTRUE && state_.mode == Mode::Stream) {
-            has_frame_ = true;
-            last_frame_tick_ = now;
+        if (state_.mode == Mode::Stream) {
+            if (xQueueReceive(frames_, &frame_, 0) == pdTRUE && state_.mode == Mode::Stream) {
+                has_frame_ = true;
+                last_frame_tick_ = now;
+                dirty = true;
+            }
+        } else
+            xQueueReset(frames_);
+
+        const bool streaming{state_.mode == Mode::Stream && has_frame_ &&
+                             (now - last_frame_tick_) < pdMS_TO_TICKS(kSIGNAL_TIMEOUT_MS)};
+        if (streaming != signal_) {
+            signal_ = streaming;
+            ESP_LOGI(kTAG.data(), "%s", streaming ? "Stream active" : "Stream inactive, using static color");
+        }
+        const Source wanted = streaming ? Source::Stream : Source::Static;
+
+        if (wanted != source_ && fade_ == 0) {
+            source_ = wanted;
             dirty = true;
         }
+        const bool switching = wanted != source_;
 
-        const bool signal{state_.mode == Mode::Static ||
-                          (has_frame_ && (now - last_frame_tick_) < pdMS_TO_TICKS(kSIGNAL_TIMEOUT_MS))};
-        if (signal != signal_) {
-            signal_ = signal;
-            ESP_LOGI(kTAG.data(), "%s", signal ? "Stream signal OK" : "No stream signal");
-        }
-
-        const int32_t target = (state_.on && signal) ? kFADE_MAX : 0;
+        const int32_t target = (state_.on && !switching) ? kFADE_MAX : 0;
         const int32_t step = static_cast<int32_t>(kFADE_MAX * ((now - last_tick) * portTICK_PERIOD_MS) / kFADE_MS);
         last_tick = now;
 
@@ -183,7 +198,7 @@ void LightingManager::run() {
 void LightingManager::render() {
     const size_t count = strip_.count();
 
-    if (state_.mode == Mode::Stream) {
+    if (source_ == Source::Stream) {
         const size_t available = has_frame_ ? std::min<size_t>(count, frame_.led_count) : 0;
         for (size_t i = 0; i < count; ++i) {
             if (i < available) {

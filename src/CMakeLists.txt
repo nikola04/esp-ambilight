@@ -5,6 +5,7 @@ idf_component_register(
         "drivers/led_strip_driver.cpp"
         "drivers/ina219.cpp"
         "lighting/lighting_manager.cpp"
+        "homekit/homekit_bridge.cpp"
         "power/monitor.cpp"
         "services/status_reporter.cpp"
         "network/wifi.cpp"
@@ -20,4 +21,7 @@ idf_component_register(
         lwip
         espressif__led_strip
         espressif__mdns
+        esp_hap_core
+        esp_hap_apple_profiles
+        esp_hap_extras
 )
