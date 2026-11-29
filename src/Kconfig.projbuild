@@ -8,6 +8,9 @@ menu "Ambilight"
     config AMBILIGHT_HOSTNAME
         string "Hostname (mDNS)"
         default "ambilight"
+    config AMBILIGHT_OTA_TOKEN
+        string "OTA token"
+        default ""
     config AMBILIGHT_HOMEKIT_SETUP_CODE
         string "HomeKit setup code (XXX-XX-XXX)"
         default ""

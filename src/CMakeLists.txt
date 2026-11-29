@@ -9,11 +9,14 @@ idf_component_register(
         "power/monitor.cpp"
         "services/status_reporter.cpp"
         "network/wifi.cpp"
+        "network/ota_server.cpp"
         "network/udp_server.cpp"
         "protocol/protocol.cpp"
     INCLUDE_DIRS "."
     REQUIRES 
         driver
+        app_update
+        esp_http_server
         esp_wifi
         esp_netif
         esp_event

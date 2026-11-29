@@ -3,7 +3,9 @@
 #include "config/config.hpp"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "freertos/task.h"
+#include "network/ota_server.hpp"
 #include "network/wifi.hpp"
 #include <algorithm>
 #include <cmath>
@@ -26,7 +28,8 @@ template <typename T> T saturate(float value) {
 
 App::App()
     : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), homekit_(lighting_),
-      udp_(config::kUDP_PORT), power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
+      udp_(config::kUDP_PORT), ota_(config::kOTA_PORT, CONFIG_AMBILIGHT_OTA_TOKEN),
+      power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
       reporter_(udp_, [this] { return collect_status(); }) {};
 
 esp_err_t App::start() {
@@ -66,6 +69,15 @@ esp_err_t App::start() {
         ESP_LOGW(kTAG, "HomeKit unavailable: %s", esp_err_to_name(err));
 
     network::start_discovery(CONFIG_AMBILIGHT_HOSTNAME, config::kUDP_PORT);
+
+    ota_.set_activity_handler([this](bool active) {
+        if (active)
+            lighting_.set_notice({255, 0, 255}); // purple -> update in progress
+        else
+            lighting_.clear_notice();
+    });
+    if (ota_.start() == ESP_OK)
+        esp_ota_mark_app_valid_cancel_rollback();
 
     return ESP_OK;
 }
