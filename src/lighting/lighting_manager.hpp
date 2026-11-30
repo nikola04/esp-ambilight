@@ -33,6 +33,8 @@ public:
 
     void add_change_listener(ChangeCallback callback);
     esp_err_t start();
+    // Overwrites the initial state. Must be called before start().
+    void restore(const LightingState& state);
 
     void set_power(bool on);
     void set_brightness(uint8_t brightness);

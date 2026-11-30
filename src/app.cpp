@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "freertos/task.h"
+#include "lighting/state_store.hpp"
 #include "network/ota_server.hpp"
 #include "network/wifi.hpp"
 #include <algorithm>
@@ -27,12 +28,20 @@ template <typename T> T saturate(float value) {
 } // namespace
 
 App::App()
-    : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), homekit_(lighting_),
+    : lighting_(config::kLED_DATA_PIN, config::kLED_COUNT, initial_state()), store_(lighting_), homekit_(lighting_),
       udp_(config::kUDP_PORT), ota_(config::kOTA_PORT, CONFIG_AMBILIGHT_OTA_TOKEN),
       power_(config::kINA_SDA_PIN, config::kINA_SCL_PIN, config::kINA_SHUNT_OHMS),
       reporter_(udp_, [this] { return collect_status(); }) {};
 
 esp_err_t App::start() {
+    if (esp_err_t err{store_.open()}; err != ESP_OK)
+        ESP_LOGW(kTAG, "NVS unavailable, state will not be persisted: %s", esp_err_to_name(err));
+    else if (const auto saved{store_.load()})
+        lighting_.restore(*saved);
+
+    if (esp_err_t err = store_.start(); err != ESP_OK)
+        ESP_LOGW(kTAG, "State store failed to start: %s", esp_err_to_name(err));
+
     if (esp_err_t err = lighting_.start(); err != ESP_OK) {
         ESP_LOGE(kTAG, "Lighting start failed: %s", esp_err_to_name(err));
         return err;

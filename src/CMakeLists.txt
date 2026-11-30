@@ -5,6 +5,7 @@ idf_component_register(
         "drivers/led_strip_driver.cpp"
         "drivers/ina219.cpp"
         "lighting/lighting_manager.cpp"
+        "lighting/state_store.cpp"
         "homekit/homekit_bridge.cpp"
         "power/monitor.cpp"
         "services/status_reporter.cpp"

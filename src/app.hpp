@@ -3,6 +3,7 @@
 #include "esp_err.h"
 #include "homekit/homekit_bridge.hpp"
 #include "lighting/lighting_manager.hpp"
+#include "lighting/state_store.hpp"
 #include "network/ota_server.hpp"
 #include "network/udp_server.hpp"
 #include "power/monitor.hpp"
@@ -22,6 +23,7 @@ private:
     protocol::Status collect_status();
 
     lighting::LightingManager lighting_;
+    lighting::StateStore store_;
     homekit::HomeKitBridge homekit_;
     network::UdpServer udp_;
     network::OtaServer ota_;

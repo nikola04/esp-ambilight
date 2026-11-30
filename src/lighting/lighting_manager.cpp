@@ -48,6 +48,11 @@ esp_err_t LightingManager::start() {
     return ESP_OK;
 }
 
+void LightingManager::restore(const LightingState& state) {
+    state_ = state;
+    published_ = state;
+}
+
 void LightingManager::set_power(bool on) {
     send({Request::Type::SetPower, static_cast<uint8_t>(on ? 1 : 0), {}});
 }
